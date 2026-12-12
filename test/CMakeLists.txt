@@ -1,5 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
+if (MIKE_BUILD_TYPE STREQUAL "arm64" AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_custom_target(benchmark_pmu)
+endif()
+
 FOREACH(SVARIANT ${SVARIANT_S})
 
     string(TOLOWER ${SVARIANT} SVARIANT_LOWER)
@@ -24,6 +28,12 @@ FOREACH(SVARIANT ${SVARIANT_S})
     target_link_libraries(benchmark_${SVARIANT} mike_${SVARIANT_LOWER} )
     target_include_directories(benchmark_${SVARIANT} PUBLIC ${PROJECT_SOURCE_DIR}/src/common ${INC_PUBLIC})
     target_compile_definitions(benchmark_${SVARIANT_LOWER} PUBLIC VARIANT=${SVARIANT_LOWER})
+
+    if (TARGET benchmark_pmu)
+        add_executable(benchmark_pmu_${SVARIANT} EXCLUDE_FROM_ALL benchmark_pmu.c)
+        target_link_libraries(benchmark_pmu_${SVARIANT} PRIVATE mike_${SVARIANT_LOWER})
+        add_dependencies(benchmark_pmu benchmark_pmu_${SVARIANT})
+    endif()
 
 ENDFOREACH()
 

@@ -22,6 +22,70 @@ Set `MIKE_PRIME_CHOICE=conservative` for the other three primes.
 `MIKE_USE_EVOLVEMUL` defaults to `OFF`, which selects the original Arm64
 assembly. Both configurations expose the same C API.
 
+### Raspberry Pi 5 comparison
+
+Arrows show the original Arm64 backend from `6057473` (`OFF`) → EvolveMul (`ON`).
+Speedup is the ratio of median cycles per call. The API table reports millions
+of user-mode cycles and elapsed milliseconds per call.
+
+| Prime | Keypair M cycles | Keypair ms | Speedup | Exchange M cycles | Exchange ms | Speedup |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `p308_633` | 6.86 → 3.30 | 2.86 → 1.38 | 2.08× | 59.27 → 32.46 | 24.71 → 13.53 | 1.83× |
+| `p374_117` | 16.50 → 8.27 | 6.88 → 3.45 | 1.99× | 139.84 → 73.29 | 58.30 → 30.55 | 1.91× |
+| `p474_593` | 25.12 → 10.20 | 10.47 → 4.25 | 2.46× | 213.76 → 102.10 | 89.11 → 42.56 | 2.09× |
+| `p566_77` | 55.44 → 23.90 | 23.11 → 9.96 | 2.32× | 465.26 → 226.96 | 193.96 → 94.61 | 2.05× |
+| `p628_317` | 52.49 → 21.84 | 21.88 → 9.10 | 2.40× | 438.00 → 204.42 | 182.61 → 85.22 | 2.14× |
+| `p758_41` | 132.02 → 51.73 | 55.04 → 21.57 | 2.55× | 1068.62 → 469.27 | 445.49 → 195.65 | 2.28× |
+
+Both builds use the same 32 deterministic operand sets for the field operations.
+Entries show cycles per call and speedup.
+
+| Prime | `fp_mul` | `fp_sqr` | `fp2_mul` | `fp2_sqr` |
+| --- | ---: | ---: | ---: | ---: |
+| `p308_633` | 219.9 → 103.2 (2.13×) | 218.4 → 81.6 (2.68×) | 673.1 → 297.9 (2.26×) | 441.6 → 204.4 (2.16×) |
+| `p374_117` | 304.4 → 146.1 (2.08×) | 303.5 → 90.9 (3.34×) | 929.4 → 430.5 (2.16×) | 611.3 → 289.9 (2.11×) |
+| `p474_593` | 505.5 → 224.0 (2.26×) | 505.6 → 131.2 (3.85×) | 1574.4 → 583.4 (2.70×) | 1030.3 → 401.3 (2.57×) |
+| `p566_77` | 641.8 → 298.6 (2.15×) | 644.1 → 178.4 (3.61×) | 1968.0 → 815.4 (2.41×) | 1292.2 → 475.8 (2.72×) |
+| `p628_317` | 781.7 → 346.0 (2.26×) | 781.8 → 215.2 (3.63×) | 2396.9 → 950.9 (2.52×) | 1578.9 → 577.6 (2.73×) |
+| `p758_41` | 1107.2 → 466.8 (2.37×) | 1108.5 → 285.4 (3.88×) | 3380.5 → 1246.0 (2.71×) | 2233.7 → 822.7 (2.72×) |
+
+The measurements used a Raspberry Pi 5 Model B (Cortex-A76, CPU 3, 2.4 GHz,
+performance governor), GCC 14.2.0 and a Release build with LTO. The
+[Linux benchmark](test/benchmark_pmu.c) reads a pinned `perf_event_open`
+hardware counter and `CLOCK_MONOTONIC_RAW`. It takes the median of 21
+samples after one warm-up sample, independently for cycles and elapsed time.
+Each field sample batches 32,768 calls with disjoint inputs and output.
+Each API sample times two key generations with the system RNG, then times
+both directions of the exchange. The benchmark compares the resulting shared
+secrets outside the timed region. The measurements include call and loop
+overhead.
+
+Both builds passed all 48 CTest cases. For each prime, three pairs of seeded
+keys produced matching public keys, secret keys and shared secrets across the
+two builds. The 24 integrated functions matched the original EvolveMul machine
+code byte for byte and passed 1,709,856 arithmetic and ABI checks in total.
+
+To reproduce the comparison on AArch64 Linux with user-mode PMU access, run
+
+```sh
+set -eu
+for group in fast conservative; do
+    for mode in OFF ON; do
+        build="build-$group-$mode"
+        cmake -S . -B "$build" -DCMAKE_BUILD_TYPE=Release -DMIKE_BUILD_TYPE=arm64 \
+            -DMIKE_PRIME_CHOICE="$group" -DMIKE_USE_EVOLVEMUL="$mode"
+        cmake --build "$build" -j4 --target benchmark_pmu
+    done
+    for before in "build-$group-OFF"/test/benchmark_pmu_p*; do
+        name=${before##*/}
+        echo "$name OFF"
+        taskset -c 3 "$before"
+        echo "$name ON"
+        taskset -c 3 "build-$group-ON/test/$name"
+    done
+done
+```
+
 ## Requirements
 
 - CMake (version 3.13 or later)
