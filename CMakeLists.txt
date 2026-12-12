@@ -12,10 +12,15 @@ include(CTest)
 option(ENABLE_STRICT "Build with strict compile options." ON)
 option(ENABLE_TESTS  "Enable compilation of tests." ON)
 option(ENABLE_CT_TESTING  "Enable compilation for constant time testing." OFF)
+option(MIKE_USE_EVOLVEMUL "Use EvolveMul field kernels in the arm64 build." OFF)
 set(GF_RADIX "AUTO" CACHE STRING "Set the radix for the gf module (currently supported values: 32 or 64), or AUTO.")
 
 if (NOT DEFINED MIKE_BUILD_TYPE)
   SET(MIKE_BUILD_TYPE "ref")
+endif()
+
+if (MIKE_USE_EVOLVEMUL AND NOT MIKE_BUILD_TYPE STREQUAL "arm64")
+  message(FATAL_ERROR "MIKE_USE_EVOLVEMUL requires MIKE_BUILD_TYPE=arm64")
 endif()
 
 if (${MIKE_BUILD_TYPE} MATCHES "ref")

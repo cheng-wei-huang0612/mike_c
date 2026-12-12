@@ -2,6 +2,26 @@
 
 This library is a C implementation of MIKE.
 
+## EvolveMul on Arm64
+
+This branch adds opt-in [EvolveMul](https://github.com/cheng-wei-huang0612/EvolveMul)
+assembly for `fp_mul`, `fp_sqr`, `fp2_mul`, and `fp2_sqr` across all six primes.
+The kernels target Cortex-A76 and use MIKE's per-prime symbols, 64-bit limbs,
+and canonical Montgomery representation. Each function in
+`src/gf/sat64/<prime>/arm64/evolvemul/fp_asm.S` records its source archive
+and SHA-256 digest.
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DMIKE_BUILD_TYPE=arm64 \
+    -DMIKE_PRIME_CHOICE=fast -DMIKE_USE_EVOLVEMUL=ON
+cmake --build build -j4
+ctest --test-dir build --output-on-failure
+```
+
+Set `MIKE_PRIME_CHOICE=conservative` for the other three primes.
+`MIKE_USE_EVOLVEMUL` defaults to `OFF`, which selects the original Arm64
+assembly. Both configurations expose the same C API.
+
 ## Requirements
 
 - CMake (version 3.13 or later)
@@ -117,6 +137,7 @@ MIKE is licensed under Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
 Third party code is used in some files:
 
+- `src/gf/sat64/*/arm64/evolvemul/fp_asm.S` uses the [EvolveMul MIT license](src/gf/sat64/LICENSE.EvolveMul), copyright 2026 Cesare Huang.
 - `src/common/aes_c.c`; MIT: "Copyright (c) 2016 Thomas Pornin <pornin@bolet.org>"
 - `src/common/fips202.c`: CC0: Copyright (c) 2023, the PQClean team
 - `src/common/randombytes_system.c`: MIT: Copyright (c) 2017 Daan Sprenkels <hello@dsprenkels.com>
